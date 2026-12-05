@@ -1,4 +1,6 @@
 /build/
+/assembly/*
+!/assembly/.gitkeep
 /results/*
-!/results/README.md
+!/results/.gitkeep
 __pycache__/

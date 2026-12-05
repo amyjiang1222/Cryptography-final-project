@@ -1,36 +1,68 @@
-# KyberSlash 專案
+# KyberSlash 時間側通道漏洞之重現與分析
 
-基礎程式用公開整數做兩批除法，觀察同一算式在不同輸入下的執行時間。`baseline(x)` 回傳 `x / 97` 的整數商，例如輸入 `96`、`97`、`98` 分別得到 `0`、`1`、`1`。
+密碼學導論第四組期末專題。主要研究對象是第 4.1 節的 **KyberSlash1 Decode**，第 4.2 節的四位元 Compress4 是延伸研究對象。兩個算術模型以 `Q = 3329`、`N = 256` 為參數，並用 `0` 至 `3328` 的公開係數做功能驗證。 [KyberSlash 論文](https://doi.org/10.46586/tches.v2025.i2.209-234)
 
-## 執行基礎計時
+## 專案結構
 
-需要 CMake 3.16 或更新版本及支援 C++17 的編譯器。以下是 Windows 上使用 Visual Studio 產生器的指令。
+| 位置 | 用途 |
+|---|---|
+| `include/`、`src/` | Kyber 算術、驗證介面與 CLI |
+| `tests/` | 自動化算術測試 |
+| `analysis/` | Decode 驗證圖、既有計時 CSV 的統計與繪圖 |
+| `tools/` | 獨立的公開整數加法計時檢查 |
+| `docs/` | 漏洞原理、實驗設計、組員交接 |
+| `assembly/`、`results/` | 研究資料保留目錄 |
+| `Makefile` | C++17 建置、測試與執行 |
 
-```powershell
-cmake -S . -B build
-cmake --build build --config Release
-.\build\Release\toy_benchmark.exe
-.\build\Release\toy_benchmark.exe | Set-Content -Encoding ascii .\results\baseline.csv
+## Windows、WSL Ubuntu 與 VS Code
+
+在 PowerShell 用 `wsl --list --verbose` 檢查 Ubuntu。在 VS Code 以 WSL 開啟儲存庫，從 Ubuntu 終端機執行：
+
+```bash
+uname -sm
+g++ --version
+make --version
+make
+make test
+make run
+./build/research/O0/kyberslash --decode 1000
+./build/research/O0/kyberslash --decode 2496
+./build/research/O0/kyberslash --decode 2497
+./build/research/O0/kyberslash --compress4 1000
+./build/research/O0/kyberslash --verify
 ```
 
-若使用 GCC 與 Ninja，可改用以下指令。
+Ubuntu 缺工具時，可自行執行 `sudo apt update` 及 `sudo apt install build-essential python3`。預設旗標為 `-std=c++17 -Wall -Wextra -Wpedantic -O0 -fno-lto`。例如 `make OPT=-O2` 會使用獨立的 `build/research/O2/`。 `make clean` 清除 `build/research/` 的建置產物。
 
-```powershell
-cmake -S . -B build/gcc -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release
-cmake --build build/gcc
-.\build\gcc\toy_benchmark.exe | Set-Content -Encoding ascii .\results\baseline.csv
+`make test` 和 `--verify` 共用算術檢查。Decode 的獨立參考答案在 `833` 至 `2496`（含兩端）為 `1`，其餘合法輸入為 `0`。因此第二個解碼邊界應得到 `2496 → 1`、`2497 → 0`。兩個函式各檢查全部 3,329 種合法係數，合計另外檢查 17 個固定案例。輸出列出各函式及合計的總數、成功數與失敗數。`make test` 另外檢查 CLI 拒絕負數、`3329` 及含非數字字元的輸入，這些 CLI 測試獨立於算術計數。
+
+## 分析既有 CSV
+
+```bash
+python3 analysis/plot_timing.py /path/to/timing_raw.csv --output results
 ```
 
-也可在 **x64 Native Tools Command Prompt for VS 2022** 中直接編譯。
+在 Windows PowerShell 可改用 `python`。原始資料欄位為 `function,input,optimization,batch,iterations,total_ns,ns_per_call`，每個函式、最佳化等級和輸入組合至少需要兩筆資料。工具依輸入產生描述性統計與圖表。缺少 Matplotlib 時，可自行在 WSL 執行 `sudo apt install python3-matplotlib`，或使用已安裝套件的 Python。圖上的批次平均可能包含呼叫、迴圈與累加開銷，解讀時須考慮編譯器與環境。
 
-```bat
-mkdir build\direct
-cd build\direct
-cl /nologo /std:c++17 /O2 /W4 /EHsc ..\..\src\benchmark.cpp ..\..\src\baseline.cpp /Fe:toy_benchmark.exe
-toy_benchmark.exe > ..\..\results\baseline.csv
-cd ..\..
+[漏洞原理](docs/vulnerability.md) · [實驗設計](docs/experiment_design.md) · [組員交接](docs/team_handoff.md)
+
+## 產生 B11330029 成果資料
+
+在 WSL 專案目錄執行：
+
+```bash
+make test
+make correctness
+make timer-check
 ```
 
-每輪各測一批小整數與大整數，共 20 輪，並交替測量順序。CSV 的 `total_ns` 是整批迴圈的耗時。用 `total_ns / count` 算出每筆的平均耗時，再比較兩組跨輪的中位數。`checksum` 是各批商數的總和，可用來確認各輪計算一致。
+`make correctness` 產生 `results/correctness_results.csv`，欄位依序為 `coefficient,expected,actual,passed`，每個合法係數一列。`make timer-check` 編譯獨立的 `timer_check` 執行檔，用公開整數加法 `n + 17` 檢查 `steady_clock` 到 CSV 的流程。原始計時及實驗環境記錄寫入 `results/clock_check/`。兩個輸出目錄使用固定檔名，再次執行會更新同名資料。
 
-編譯器可能把固定除數轉成其他指令。計時結果反映這次編譯與執行環境，包含迴圈開銷及系統雜訊。
+在有 Matplotlib 的環境繪圖。WSL 用 `python3`，PowerShell 可用 `python`。
+
+```bash
+python3 analysis/plot_correctness.py
+python3 analysis/plot_timing.py results/clock_check/timing_raw.csv
+```
+
+功能圖來自實際解碼結果，並標示 `832`、`833`、`2496`、`2497`。加法計時的原始批次及統計獨立存放。**Kyber 核心計時尚未完成。** 報告用摘要、測試數字與建議圖說見[期末報告與簡報素材](docs/report_results.md)。
