@@ -46,7 +46,7 @@ python3 analysis/plot_timing.py /path/to/timing_raw.csv --output results
 
 [漏洞原理](docs/vulnerability.md) · [實驗設計](docs/experiment_design.md) · [組員交接](docs/team_handoff.md)
 
-## 產生 B11330029 成果資料
+## 目前成果資料
 
 在 WSL 專案目錄執行：
 
@@ -65,4 +65,4 @@ python3 analysis/plot_correctness.py
 python3 analysis/plot_timing.py results/clock_check/timing_raw.csv
 ```
 
-功能圖來自實際解碼結果，並標示 `832`、`833`、`2496`、`2497`。加法計時的原始批次及統計獨立存放。**Kyber 核心計時尚未完成。** 報告用摘要、測試數字與建議圖說見[期末報告與簡報素材](docs/report_results.md)。
+功能圖來自實際解碼結果，並標示 `832`、`833`、`2496`、`2497`。加法計時的原始批次及統計獨立存放。 報告用摘要、測試數字與建議圖說見[期末報告與簡報素材](docs/report_results.md)。
