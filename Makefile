@@ -14,13 +14,16 @@ BUILD := build/research/$(patsubst -%,%,$(OPT))
 PROGRAM := $(BUILD)/kyberslash
 TEST := $(BUILD)/test_kyber_ops
 TIMER := $(BUILD)/timer_check
+KTIMING := $(BUILD)/kyber_timing
+OPT_NAME := $(patsubst -%,%,$(OPT))
 
 CORE_OBJECTS := $(addprefix $(BUILD)/src/,kyber_ops.o verification.o)
 PROGRAM_OBJECTS := $(CORE_OBJECTS) $(BUILD)/src/main.o
 TEST_OBJECTS := $(CORE_OBJECTS) $(BUILD)/tests/test_kyber_ops.o
 TIMER_OBJECTS := $(addprefix $(BUILD)/tools/,timer_check.o public_integer_add.o)
+KTIMING_OBJECTS := $(BUILD)/tools/kyber_timing.o $(BUILD)/src/kyber_ops.o
 
-.PHONY: all test run correctness timer-check clean FORCE
+.PHONY: all test run correctness timer-check kyber-timing clean FORCE
 all: $(PROGRAM)
 
 $(BUILD)/.flags: FORCE
@@ -39,6 +42,9 @@ $(TEST): $(TEST_OBJECTS)
 	$(CXX) $(LDFLAGS) -fno-lto $^ $(LDLIBS) -o $@
 
 $(TIMER): $(TIMER_OBJECTS)
+	$(CXX) $(LDFLAGS) -fno-lto $^ $(LDLIBS) -o $@
+
+$(KTIMING): $(KTIMING_OBJECTS)
 	$(CXX) $(LDFLAGS) -fno-lto $^ $(LDLIBS) -o $@
 
 test: $(TEST) $(PROGRAM)
@@ -75,7 +81,33 @@ timer-check: $(TIMER)
 	   printf 'method=std::chrono::steady_clock, public n + 17\n'; \
 	 } > results/clock_check/environment.txt
 
+kyber-timing: $(KTIMING)
+	@mkdir -p results/kyber_timing
+	./$(KTIMING) results/kyber_timing/timing_raw_$(OPT_NAME).csv $(OPT)
+	@{ printf 'local_time='; TZ=Asia/Taipei date -Iseconds; \
+	   printf 'system='; uname -srmo; \
+	   sed -n 's/^PRETTY_NAME=/distribution=/p' /etc/os-release; \
+	   LC_ALL=C lscpu | sed -n 's/^Model name:[[:space:]]*/cpu=/p'; \
+	   printf 'compiler='; $(CXX) --version | sed -n '1p'; \
+	   printf 'compile_flags=%s\n' '$(COMPILE_FLAGS)'; \
+	   printf 'method=std::chrono::steady_clock, kyber_decode inputs 832/833/2496/2497\n'; \
+	 } > results/kyber_timing/environment_$(OPT_NAME).txt
+
 clean:
 	rm -rf -- build/research
 
--include $(sort $(PROGRAM_OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d) $(TIMER_OBJECTS:.o=.d))
+-include $(sort $(PROGRAM_OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d) $(TIMER_OBJECTS:.o=.d) $(KTIMING_OBJECTS:.o=.d))
+
+RDIV := $(BUILD)/runtime_div_timing
+RDIV_OBJECTS := $(BUILD)/tools/runtime_div_timing.o
+
+.PHONY: runtime-div-timing
+
+$(RDIV): $(RDIV_OBJECTS)
+	$(CXX) $(LDFLAGS) -fno-lto $^ $(LDLIBS) -o $@
+
+runtime-div-timing: $(RDIV)
+	@mkdir -p results/kyber_timing
+	./$(RDIV) results/kyber_timing/runtime_div_raw_$(OPT_NAME).csv $(OPT)
+
+-include $(RDIV_OBJECTS:.o=.d)
