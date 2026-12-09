@@ -111,3 +111,17 @@ runtime-div-timing: $(RDIV)
 	./$(RDIV) results/kyber_timing/runtime_div_raw_$(OPT_NAME).csv $(OPT)
 
 -include $(RDIV_OBJECTS:.o=.d)
+
+CTIMING := $(BUILD)/kyber_compress_timing
+CTIMING_OBJECTS := $(BUILD)/tools/kyber_compress_timing.o $(BUILD)/src/kyber_ops.o
+
+.PHONY: kyber-compress-timing
+
+$(CTIMING): $(CTIMING_OBJECTS)
+	$(CXX) $(LDFLAGS) -fno-lto $^ $(LDLIBS) -o $@
+
+kyber-compress-timing: $(CTIMING)
+	@mkdir -p results/kyber_timing
+	./$(CTIMING) results/kyber_timing/compress_raw_$(OPT_NAME).csv $(OPT)
+
+-include $(CTIMING_OBJECTS:.o=.d)
